@@ -210,11 +210,12 @@ ADMINS = [
     ('Admin ERP', env('ADMIN_EMAIL', default='admin@erp-django.com')),
 ]
 SENDGRID_API_KEY = env('SENDGRID_API_KEY', default='')
+
+# Se quitó SEND_DEFAULTS/esp_extra con ip_pool_name='transactional':
+# ese IP pool no existe en la cuenta de SendGrid y provocaba que cada
+# correo se descartara con "SMTPAPI header was invalid" (Dropped).
 ANYMAIL = {
     'SENDGRID_API_KEY': SENDGRID_API_KEY,
-    'SEND_DEFAULTS': {
-        'esp_extra': {'ip_pool_name': 'transactional'},
-    },
 }
 
 # ── CELERY BEAT (W18) ───────────────────────────────────────────────────────
