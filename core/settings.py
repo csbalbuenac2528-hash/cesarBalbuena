@@ -9,6 +9,7 @@ from datetime import timedelta
 from pathlib import Path
 import environ
 import os
+import ssl
 
 # ── RUTAS BASE ──────────────────────────────────────────────────────────────
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -164,21 +165,30 @@ JAZZMIN_SETTINGS = {
     "navigation_expanded": True,
 }
 
-# ── DEFAULT AUTO FIELD ──────────────────────────────────────────────────────
-DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
-
 # ── CELERY (Tareas asíncronas) ──────────────────────────────────────────────
-CELERY_BROKER_URL = 'memory://'
-CELERY_RESULT_BACKEND = 'cache+memory://'
+REDIS_URL = env('REDIS_URL', default='')
+
+if REDIS_URL:
+    CELERY_BROKER_URL     = REDIS_URL
+    CELERY_RESULT_BACKEND = REDIS_URL
+    CELERY_TASK_ALWAYS_EAGER = False
+
+    # FIX: Si la URL es segura (rediss://), le decimos a Celery que acepte el certificado
+    if REDIS_URL.startswith('rediss://'):
+        CELERY_BROKER_USE_SSL = {'ssl_cert_reqs': ssl.CERT_NONE}
+        CELERY_REDIS_BACKEND_USE_SSL = {'ssl_cert_reqs': ssl.CERT_NONE}
+else:
+    CELERY_BROKER_URL        = 'memory://'
+    CELERY_RESULT_BACKEND    = 'cache+memory://'
+    CELERY_TASK_ALWAYS_EAGER = True
+
 CELERY_ACCEPT_CONTENT = ['json']
 CELERY_TASK_SERIALIZER = 'json'
 CELERY_RESULT_SERIALIZER = 'json'
 CELERY_TIMEZONE = TIME_ZONE
-
-CELERY_TASK_ALWAYS_EAGER = True
 CELERY_TASK_EAGER_PROPAGATES = True
 
-
+# ── SITE URL (Para los correos) ──────────────────────────────────────────────
 SITE_URL = env(
     'SITE_URL',
     default=env('RENDER_EXTERNAL_URL', default='http://127.0.0.1:8000')
