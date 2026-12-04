@@ -247,3 +247,5 @@ CELERY_BEAT_SCHEDULE = {
 
 # Necesario para que Beat use la zona horaria de Django (no UTC)
 CELERY_BEAT_TIMEZONE = TIME_ZONE   # 'America/Mexico_City'
+print("DEBUG settings module:", __name__)
+print("DEBUG ANYMAIL keys:", list(ANYMAIL.keys()), "SEND_DEFAULTS" in ANYMAIL)
