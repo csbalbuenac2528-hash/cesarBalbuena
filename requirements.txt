@@ -5,7 +5,7 @@ async-timeout==5.0.1
 billiard==4.3.2
 boto3==1.43.125
 botocore==1.43.125
-celery==5.7.0
+celery==5.3.6
 certifi==2026.10.23
 charset-normalizer==3.5.2
 click==8.5.1
@@ -40,7 +40,7 @@ psycopg2-binary==2.9.9
 pypdf==7.0.0
 python-dateutil==2.9.0.post0
 pytz==2026.6
-redis==8.2.0
+redis==5.0.1
 reportlab==5.1.0
 requests==2.34.2
 s3transfer==0.19.3
