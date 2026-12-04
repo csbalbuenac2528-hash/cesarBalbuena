@@ -178,10 +178,13 @@ CELERY_TIMEZONE = TIME_ZONE
 CELERY_TASK_ALWAYS_EAGER = True
 CELERY_TASK_EAGER_PROPAGATES = True
 
+
 SITE_URL = env(
     'SITE_URL',
     default=env('RENDER_EXTERNAL_URL', default='http://127.0.0.1:8000')
 ).rstrip('/')
+
+
 
 # ── CORREO ELECTRÓNICO (W17) ──────────────────────────────────────────────
 EMAIL_BACKEND = env(
