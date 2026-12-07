@@ -49,20 +49,14 @@ class PedidoAdmin(admin.ModelAdmin):
     """Admin de pedidos de e-commerce."""
 
     list_display   = ['numero_pedido', 'cliente', 'estado',
-                      'fecha_pedido', 'total_pagado']
-    search_fields  = ['numero_pedido', 'cliente__nombre']
-    list_filter    = ['estado']
-    readonly_fields = ['fecha_pedido']
-
-list_display   = ['numero_pedido', 'cliente', 'estado',
                       'fecha_pedido', 'total_pagado', 'correo_enviado']
-search_fields  = ['numero_pedido', 'cliente__nombre']
-list_filter    = ['estado', 'correo_enviado']
-readonly_fields = ['fecha_pedido']
-actions        = ['reenviar_confirmacion']
+    search_fields  = ['numero_pedido', 'cliente__nombre']
+    list_filter    = ['estado', 'correo_enviado']
+    readonly_fields = ['fecha_pedido']
+    actions        = ['reenviar_confirmacion']
 
-@admin.action(description='Enviar correo de confirmación (pagados sin correo)')
-def reenviar_confirmacion(self, request, queryset):
+    @admin.action(description='Enviar correo de confirmación (pagados sin correo)')
+    def reenviar_confirmacion(self, request, queryset):
         """Encola el correo de los pedidos pagados que aún no lo recibieron.
 
         Útil si el envío falló (p. ej. Redis/SendGrid caídos): Render Free

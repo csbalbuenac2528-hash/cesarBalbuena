@@ -66,10 +66,7 @@ def enviar_confirmacion_pedido(self, pedido_id: int) -> dict:
 
     # ── Construir contexto del correo ───────────────────────────────────
     items = pedido.items_snapshot or []
-    url_pedido = (
-        f"https://erp-django-utec.onrender.com"
-        f"/ventas/{pedido.pk}/"
-    )
+    url_pedido = f"{settings.SITE_URL}/ventas/{pedido.pk}/"
 
     contexto = {
         'pedido':     pedido,
@@ -194,9 +191,7 @@ def _enviar_alerta_stock(productos_bajos: list, umbral: int) -> None:
     config = ConfiguracionERP.get_instance()
     fecha  = timezone.now().strftime('%d/%m/%Y %H:%M')
 
-    url_admin = (
-        'https://erp-django-utec.onrender.com/admin/productos/producto/'
-    )
+    url_admin = f"{settings.SITE_URL}/admin/productos/producto/"
 
     contexto = {
         'productos_bajos':  productos_bajos,
@@ -416,8 +411,7 @@ def _url_absoluta(nombre_vista: str, kwargs: dict = None) -> str:
     """Genera una URL absoluta a partir del nombre de la vista."""
     try:
         ruta = reverse(nombre_vista, kwargs=kwargs)
-        base = 'https://django-jjxh.onrender.com'
-        return f'{base}{ruta}'
+        return f'{settings.SITE_URL}{ruta}'
     except Exception:
         return '#'
         

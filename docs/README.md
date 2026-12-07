@@ -4,7 +4,7 @@
 |---|---|
 | [guias/](guias/) | Guías de laboratorio semanales W01–W18 (contexto completo del proyecto) |
 | [scrum/](scrum/) | Product backlog, planeación de sprints y retrospectivas |
-| [fichas/](fichas/) | Fichas por espiral |
+| [../fichas/](../fichas/) | Fichas por espiral (se quedan en la raíz: los tests de W03 las buscan ahí) |
 | [diagramas/](diagramas/) | Decisiones de diseño y diagramas |
 | [evidencias/](evidencias/) | Evidencias por espiral |
 
