@@ -42,6 +42,16 @@ class BotonesCorreoAdminTest(TestCase):
         self.assertEqual(len(mail.outbox), 1)
         self.assertEqual(mail.outbox[0].to, ['admin@test.com'])
 
+    def test_no_envia_a_correo_erp_local(self):
+        """Clientes sin email (usuario@erp.local) no deben 'enviarse' en silencio."""
+        pedido = _crear_pedido_pagado()
+        pedido.cliente.correo = 'juan@erp.local'
+        pedido.cliente.save()
+        self.client.get(reverse('admin:ventas_pedido_enviar_correo', args=[pedido.pk]))
+        self.assertEqual(len(mail.outbox), 0)
+        pedido.refresh_from_db()
+        self.assertFalse(pedido.correo_enviado)
+
     def test_requiere_staff(self):
         self.client.logout()
         r = self.client.get(reverse('admin:ventas_pedido_correo_prueba'))

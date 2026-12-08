@@ -88,7 +88,15 @@ class PedidoAdmin(admin.ModelAdmin):
     change_list_template = 'admin/ventas/pedido/change_list.html'
 
     def get_list_display(self, request):
-        return list(super().get_list_display(request)) + ['boton_correo']
+        return list(super().get_list_display(request)) + ['correo_cliente', 'boton_correo']
+
+    @admin.display(description='Correo del cliente', ordering='cliente__correo')
+    def correo_cliente(self, obj):
+        from django.utils.html import format_html
+        correo = obj.cliente.correo or ''
+        if not correo or correo.lower().endswith('.local'):
+            return format_html('<span style="color:#c00">⚠ sin correo real ({})</span>', correo or 'vacío')
+        return correo
 
     @admin.display(description='Correo')
     def boton_correo(self, obj):

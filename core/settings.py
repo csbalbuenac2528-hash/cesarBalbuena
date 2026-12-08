@@ -125,7 +125,7 @@ AUTHENTICATION_BACKENDS = [
     'allauth.account.auth_backends.AuthenticationBackend',
 ]
 ACCOUNT_LOGIN_METHODS          = {'username'}
-ACCOUNT_EMAIL_REQUIRED         = False
+ACCOUNT_EMAIL_REQUIRED         = True    # sin email no hay a dónde mandar la confirmación del pedido
 ACCOUNT_EMAIL_VERIFICATION     = 'none'
 ACCOUNT_LOGOUT_ON_GET          = True
 ACCOUNT_SESSION_REMEMBER       = True

@@ -93,9 +93,17 @@ def enviar_confirmacion_pedido(self, pedido_id: int) -> dict:
     correo_origen  = settings.DEFAULT_FROM_EMAIL
 
     # Validación para evitar errores de encabezado SMTPAPI en SendGrid
-    if not correo_destino or '@' not in correo_destino:
-        logger.warning(f'El cliente {pedido.cliente.nombre} no tiene un correo válido.')
-        return {'estado': 'error', 'razon': 'correo del cliente inválido'}
+    # Los clientes sin email reciben "usuario@erp.local" (ver checkout_utils):
+    # SendGrid lo acepta sin error pero nunca llega, así que lo rechazamos aquí.
+    if (not correo_destino or '@' not in correo_destino
+            or correo_destino.lower().endswith('.local')):
+        logger.warning(
+            f'[correo_confirmacion] Pedido {pedido.numero_pedido}: el cliente '
+            f'{pedido.cliente.nombre} no tiene un correo real ({correo_destino!r}). '
+            f'Agrega su email en Admin → Clientes y reenvía.'
+        )
+        return {'estado': 'error',
+                'razon': f'el cliente no tiene un correo real ({correo_destino})'}
 
     mensaje = EmailMultiAlternatives(
         subject      = asunto,
