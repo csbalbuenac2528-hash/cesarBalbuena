@@ -1,4 +1,10 @@
-"""Configuración de producción — Render.com."""
+"""Configuración de producción — Render.com.
+
+ALTERNATIVA BREVO — copia de core/settings_prod.py que envía los correos
+con Brevo en lugar de SendGrid. Para activarla, copia este archivo encima
+de core/settings_prod.py (ver docs/correo/README.md). Es idéntico al
+original salvo la sección "CORREO EN PRODUCCIÓN".
+"""
 
 from .settings import *
 import os
@@ -14,8 +20,8 @@ ALLOWED_HOSTS = ['localhost', '127.0.0.1'] + ([_render_host] if _render_host els
 if os.environ.get('DATABASE_URL'):
     DATABASES = {
         'default': dj_database_url.config(
-            conn_max_age=600, 
-            conn_health_checks=True, 
+            conn_max_age=600,
+            conn_health_checks=True,
             ssl_require=True
         )
     }
@@ -46,9 +52,14 @@ if _bucket:
     AWS_QUERYSTRING_AUTH    = False
     MEDIA_URL               = f'https://{_bucket}.s3.amazonaws.com/'
 
-# ── CORREO EN PRODUCCIÓN (W17) ──────────────────────────────────────────────
-# En producción usamos SendGrid de verdad (requiere la API KEY en Render)
-EMAIL_BACKEND = 'anymail.backends.sendgrid.EmailBackend'
+# ── CORREO EN PRODUCCIÓN — BREVO ────────────────────────────────────────────
+# Requiere en Render → Environment:
+#   BREVO_API_KEY      = xkeysib-...  (API key con "Transactional email: All")
+#   DEFAULT_FROM_EMAIL = remitente verificado en Brevo → Senders
+EMAIL_BACKEND = 'anymail.backends.brevo.EmailBackend'
+ANYMAIL = {
+    'BREVO_API_KEY': os.environ.get('BREVO_API_KEY', ''),
+}
 
 LOGGING = {
     'version': 1,
