@@ -1,0 +1,15 @@
+{% extends "admin/change_list.html" %}
+
+{% block object-tools-items %}
+  <li>
+    <a href="{% url 'admin:ventas_pedido_enviar_pendientes' %}" class="btn btn-block btn-success btn-sm">
+      Enviar correos pendientes
+    </a>
+  </li>
+  <li>
+    <a href="{% url 'admin:ventas_pedido_correo_prueba' %}" class="btn btn-block btn-info btn-sm">
+      Correo de prueba
+    </a>
+  </li>
+  {{ block.super }}
+{% endblock %}

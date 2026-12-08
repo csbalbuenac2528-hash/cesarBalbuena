@@ -83,3 +83,106 @@ class PedidoAdmin(admin.ModelAdmin):
             f'Omitidos (no pagados o ya enviados): {omitidos}.',
             messages.SUCCESS if not errores else messages.WARNING,
         )
+
+    # ── Botones de correo (lista de pedidos) ────────────────────────────
+    change_list_template = 'admin/ventas/pedido/change_list.html'
+
+    def get_list_display(self, request):
+        return list(super().get_list_display(request)) + ['boton_correo']
+
+    @admin.display(description='Correo')
+    def boton_correo(self, obj):
+        from django.urls import reverse
+        from django.utils.html import format_html
+        url = reverse('admin:ventas_pedido_enviar_correo', args=[obj.pk])
+        texto = 'Reenviar' if obj.correo_enviado else 'Enviar'
+        return format_html('<a class="button btn btn-sm btn-info" href="{}">{}</a>', url, texto)
+
+    def get_urls(self):
+        from django.urls import path
+        propias = [
+            path('enviar-pendientes/',
+                 self.admin_site.admin_view(self.vista_enviar_pendientes),
+                 name='ventas_pedido_enviar_pendientes'),
+            path('correo-prueba/',
+                 self.admin_site.admin_view(self.vista_correo_prueba),
+                 name='ventas_pedido_correo_prueba'),
+            path('<int:pk>/enviar-correo/',
+                 self.admin_site.admin_view(self.vista_enviar_correo),
+                 name='ventas_pedido_enviar_correo'),
+        ]
+        return propias + super().get_urls()
+
+    def _enviar_confirmacion(self, request, pedido) -> bool:
+        """Envía la confirmación ahora mismo y muestra el resultado en el admin."""
+        from django.contrib import messages
+        from ventas.tasks import enviar_confirmacion_pedido
+        try:
+            resultado = enviar_confirmacion_pedido.apply(args=[pedido.pk]).get()
+        except Exception as exc:
+            self.message_user(request, f'{pedido.numero_pedido}: error al enviar — {exc}', messages.ERROR)
+            return False
+        estado = (resultado or {}).get('estado')
+        if estado == 'ok':
+            self.message_user(request, f'{pedido.numero_pedido}: correo enviado a {resultado["correo"]}.', messages.SUCCESS)
+            return True
+        self.message_user(request, f'{pedido.numero_pedido}: {(resultado or {}).get("razon", "no enviado")}.', messages.WARNING)
+        return False
+
+    def _volver(self):
+        from django.shortcuts import redirect
+        return redirect('admin:ventas_pedido_changelist')
+
+    def vista_enviar_correo(self, request, pk):
+        """Envía (o reenvía) el correo de confirmación de un pedido."""
+        pedido = Pedido.objects.filter(pk=pk).first()
+        if pedido:
+            if pedido.correo_enviado:   # reenvío explícito
+                Pedido.objects.filter(pk=pk).update(correo_enviado=False)
+            self._enviar_confirmacion(request, pedido)
+        return self._volver()
+
+    def vista_enviar_pendientes(self, request):
+        """Envía la confirmación a todos los pedidos pagados sin correo."""
+        from django.contrib import messages
+        pendientes = Pedido.objects.filter(estado='pagado', correo_enviado=False)
+        if not pendientes.exists():
+            self.message_user(request, 'No hay pedidos pagados pendientes de correo.', messages.INFO)
+        enviados = sum(self._enviar_confirmacion(request, p) for p in pendientes)
+        if enviados:
+            self.message_user(request, f'Total de correos enviados: {enviados}.', messages.SUCCESS)
+        return self._volver()
+
+    def vista_correo_prueba(self, request):
+        """Manda un correo de prueba para verificar la configuración (SendGrid)."""
+        from django.conf import settings
+        from django.contrib import messages
+        from django.core.mail import EmailMultiAlternatives
+
+        destino = request.user.email or (settings.ADMINS[0][1] if settings.ADMINS else '')
+        if not destino:
+            self.message_user(request, 'Tu usuario no tiene email: agrégalo en Usuarios o define ADMIN_EMAIL.', messages.ERROR)
+            return self._volver()
+        if 'console' in settings.EMAIL_BACKEND:
+            self.message_user(
+                request,
+                'EMAIL_BACKEND es "console": el correo solo se imprime en el log. '
+                'En Render define DJANGO_SETTINGS_MODULE=core.settings_prod.',
+                messages.WARNING,
+            )
+        try:
+            EmailMultiAlternatives(
+                subject='Correo de prueba',
+                body='Si recibiste este correo, el envío desde el ERP funciona.',
+                from_email=settings.DEFAULT_FROM_EMAIL,
+                to=[destino],
+            ).send()
+        except Exception as exc:
+            self.message_user(request, f'Falló el correo de prueba: {exc}', messages.ERROR)
+        else:
+            self.message_user(
+                request,
+                f'Correo de prueba enviado a {destino} desde {settings.DEFAULT_FROM_EMAIL}.',
+                messages.SUCCESS,
+            )
+        return self._volver()
