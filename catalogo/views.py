@@ -1,6 +1,7 @@
 # catalogo/views.py
 """Vistas del catálogo, carrito y checkout con Stripe — W13/W14/W15/W16."""
 
+import logging
 import stripe
 from decimal import Decimal
 from django.db.models import F
@@ -21,6 +22,8 @@ from .checkout_utils import (
     generar_numero_pedido,
     obtener_o_crear_cliente,
 )
+
+logger = logging.getLogger(__name__)
 
 # Configurar la clave secreta de Stripe
 stripe.api_key = settings.STRIPE_SECRET_KEY
@@ -234,7 +237,7 @@ def pago_exitoso(request, pedido_id: int):
     try:
         enviar_confirmacion_pedido.delay(pedido.pk)
     except Exception as e:
-        print(f"Error al enviar correo: {e}")
+        logger.error(f'Error al enviar correo del pedido {pedido.pk}: {e}')
     # ─────────────────────────────────────────────────────────────────
 
     return render(request, 'catalogo/pago_exitoso.html', {'pedido': pedido})

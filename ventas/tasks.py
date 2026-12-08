@@ -136,7 +136,17 @@ def enviar_confirmacion_pedido(self, pedido_id: int) -> dict:
             f'[correo_confirmacion] Error al enviar correo para pedido '
             f'{pedido.numero_pedido}: {exc}'
         )
-        # Reintento automático con Celery (hasta max_retries=3)
+        # En modo eager (sin Redis) no hay cola donde reprogramar el
+        # reintento: self.retry() solo lanzaría Retry hacia la vista.
+        # El pedido queda con correo_enviado=False para reenviarlo desde
+        # Admin → Pedidos → "Enviar pendientes".
+        if self.request.is_eager:
+            return {
+                'estado':    'error',
+                'pedido_id': pedido_id,
+                'razon':     str(exc),
+            }
+        # Con worker real: reintento automático (hasta max_retries=3)
         raise self.retry(exc=exc, countdown=60 * (self.request.retries + 1))
 
 

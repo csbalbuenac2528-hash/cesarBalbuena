@@ -68,7 +68,17 @@ def _manejar_pago_exitoso(payment_intent: dict) -> None:
         _descontar_stock(pedido)
 
         # ── DISPARAR TAREA DE CONFIRMACIÓN (W16) ──────────────────────
-        enviar_confirmacion_pedido.delay(pedido.pk)
+        # Un fallo del correo (SendGrid/Redis caído) NO debe devolver 500:
+        # Stripe reintentaría el webhook, el pedido ya estaría 'pagado' y
+        # el correo se perdería. El pedido queda con correo_enviado=False
+        # y se puede reenviar desde Admin → Pedidos → "Enviar pendientes".
+        try:
+            enviar_confirmacion_pedido.delay(pedido.pk)
+        except Exception as exc:
+            logger.error(
+                f'Webhook: no se pudo enviar la confirmación del pedido '
+                f'{pedido.numero_pedido}: {exc}'
+            )
         # ─────────────────────────────────────────────────────────────
     else:
         logger.info(f'Pedido {pedido.numero_pedido} ya estaba pagado — idempotente.')
