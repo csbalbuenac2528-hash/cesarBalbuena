@@ -27,6 +27,39 @@ class ProductoAdmin(admin.ModelAdmin):
     date_hierarchy  = 'creado'
     ordering        = ['nombre']
 
+    # ── Botón "Reporte de stock" (lista de productos) ───────────────────
+    change_list_template = 'admin/productos/producto/change_list.html'
+
+    def get_urls(self):
+        from django.urls import path
+        propias = [
+            path('reporte-stock/',
+                 self.admin_site.admin_view(self.vista_reporte_stock),
+                 name='productos_producto_reporte_stock'),
+        ]
+        return propias + super().get_urls()
+
+    def vista_reporte_stock(self, request):
+        """Envía al administrador el inventario completo de productos activos."""
+        from django.contrib import messages
+        from django.shortcuts import redirect
+        from ventas.tasks import reporte_stock
+
+        try:
+            r = reporte_stock.apply().get()
+        except Exception as exc:
+            r = {'estado': 'error', 'razon': str(exc)}
+        if r.get('estado') == 'ok':
+            self.message_user(
+                request,
+                f'Reporte de stock enviado a {r["destinatario"]}: {r["total"]} producto(s), '
+                f'{r["total_bajos"]} con stock bajo.',
+                messages.SUCCESS,
+            )
+        else:
+            self.message_user(request, f'No se envió el reporte de stock: {r.get("razon")}.', messages.ERROR)
+        return redirect('admin:productos_producto_changelist')
+
     @admin.display(description='Imagen')
     def imagen_preview(self, obj: Producto) -> str:
         """Miniatura de la imagen en la lista del admin."""

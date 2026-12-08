@@ -53,7 +53,38 @@ class PedidoAdmin(admin.ModelAdmin):
     search_fields  = ['numero_pedido', 'cliente__nombre']
     list_filter    = ['estado', 'correo_enviado']
     readonly_fields = ['fecha_pedido']
-    actions        = ['reenviar_confirmacion']
+    actions        = ['reenviar_confirmacion', 'enviar_recibo']
+
+    @admin.action(description='Enviar recibo al cliente (pedidos seleccionados)')
+    def enviar_recibo(self, request, queryset):
+        """Envía el recibo de cada pedido seleccionado al correo de su cliente.
+
+        Se puede repetir las veces que haga falta: no toca correo_enviado.
+        """
+        from django.contrib import messages
+        from ventas.tasks import enviar_recibo_pedido
+
+        enviados = 0
+        for pedido in queryset:
+            try:
+                resultado = enviar_recibo_pedido.apply(args=[pedido.pk]).get()
+            except Exception as exc:
+                resultado = {'estado': 'error', 'razon': str(exc)}
+            if resultado.get('estado') == 'ok':
+                enviados += 1
+                self.message_user(
+                    request,
+                    f'{pedido.numero_pedido}: recibo enviado a {resultado["correo"]}.',
+                    messages.SUCCESS,
+                )
+            else:
+                self.message_user(
+                    request,
+                    f'{pedido.numero_pedido}: recibo NO enviado — {resultado.get("razon")}.',
+                    messages.WARNING,
+                )
+        if queryset.count() > 1:
+            self.message_user(request, f'Recibos enviados: {enviados} de {queryset.count()}.')
 
     @admin.action(description='Enviar correo de confirmación (pagados sin correo)')
     def reenviar_confirmacion(self, request, queryset):
@@ -115,6 +146,9 @@ class PedidoAdmin(admin.ModelAdmin):
             path('correo-prueba/',
                  self.admin_site.admin_view(self.vista_correo_prueba),
                  name='ventas_pedido_correo_prueba'),
+            path('reporte-hoy/',
+                 self.admin_site.admin_view(self.vista_reporte_hoy),
+                 name='ventas_pedido_reporte_hoy'),
             path('<int:pk>/enviar-correo/',
                  self.admin_site.admin_view(self.vista_enviar_correo),
                  name='ventas_pedido_enviar_correo'),
@@ -159,6 +193,32 @@ class PedidoAdmin(admin.ModelAdmin):
         enviados = sum(self._enviar_confirmacion(request, p) for p in pendientes)
         if enviados:
             self.message_user(request, f'Total de correos enviados: {enviados}.', messages.SUCCESS)
+        return self._volver()
+
+    def vista_reporte_hoy(self, request):
+        """Genera y envía YA el reporte de ventas de hoy (el mismo de Celery Beat).
+
+        Toma automáticamente los pedidos pagados de hoy: no hay que seleccionar nada.
+        """
+        from django.contrib import messages
+        from ventas.tasks import reporte_ventas_diario
+
+        try:
+            r = reporte_ventas_diario.apply().get()
+        except Exception as exc:
+            self.message_user(request, f'Falló el reporte de hoy: {exc}', messages.ERROR)
+            return self._volver()
+
+        from decimal import Decimal
+        facturado = Decimal(r['total_facturado']).quantize(Decimal('0.01'))
+        resumen = (f'Reporte del {r["fecha"]}: {r["total_pedidos"]} pedido(s) pagado(s), '
+                   f'${facturado} facturado.')
+        if r.get('correo_enviado'):
+            self.message_user(request, f'{resumen} Enviado a {r["destinatario"]}.', messages.SUCCESS)
+        elif not r.get('destinatario'):
+            self.message_user(request, f'{resumen} No se envió: define ADMIN_EMAIL.', messages.WARNING)
+        else:
+            self.message_user(request, f'{resumen} No se pudo enviar el correo (revisa el log).', messages.ERROR)
         return self._volver()
 
     def vista_correo_prueba(self, request):

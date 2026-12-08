@@ -1,0 +1,9 @@
+REPORTE DE STOCK — {{ config.nombre_empresa }}
+Fecha: {{ fecha }}
+
+Productos activos: {{ total }}
+{% if total_bajos %}ATENCIÓN: {{ total_bajos }} producto(s) con stock < {{ umbral }} unidades (marcados con *).{% else %}Ningún producto está por debajo de {{ umbral }} unidades.{% endif %}
+
+{% for p in productos %}{% if p.bajo %}* {% else %}  {% endif %}{{ p.nombre }} ({{ p.categoria__nombre|default:"—" }}): {{ p.stock }}
+{% endfor %}
+Panel de productos: {{ url_admin }}

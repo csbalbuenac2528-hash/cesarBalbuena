@@ -197,7 +197,7 @@ def verificar_stock_bajo(self, umbral: int = 5) -> dict:
     }
 
 
-def _enviar_alerta_stock(productos_bajos: list, umbral: int) -> None:
+def _enviar_alerta_stock(productos_bajos: list, umbral: int) -> bool:
     """Envía el correo de alerta de stock al primer administrador.
 
     Args:
@@ -242,8 +242,10 @@ def _enviar_alerta_stock(productos_bajos: list, umbral: int) -> None:
             f'[stock_bajo] Alerta enviada a {admin_correo}. '
             f'{len(productos_bajos)} productos.'
         )
+        return True
     except Exception as exc:
         logger.error(f'[stock_bajo] Error al enviar alerta: {exc}')
+        return False
         
 # ── W18: reporte diario (Celery Beat) ─────────────────────────────────────
 
@@ -343,8 +345,9 @@ def reporte_ventas_diario(self) -> dict:
     )
 
     # ── 3. Enviar correo al admin si está configurado ──────────────────
+    correo_enviado = False
     if settings.ADMINS:
-        _enviar_reporte_ventas(
+        correo_enviado = _enviar_reporte_ventas(
             hoy, total_pedidos, total_facturado, top_productos, config
         )
 
@@ -353,12 +356,14 @@ def reporte_ventas_diario(self) -> dict:
         'total_pedidos':   total_pedidos,
         'total_facturado': str(total_facturado),
         'top_productos':   top_productos,
+        'correo_enviado':  correo_enviado,
+        'destinatario':    settings.ADMINS[0][1] if settings.ADMINS else None,
     }
 
 
 def _enviar_reporte_ventas(
     fecha, total_pedidos, total_facturado, top_productos, config
-) -> None:
+) -> bool:
     """Envía el reporte diario al primer administrador configurado.
 
     Args:
@@ -398,8 +403,131 @@ def _enviar_reporte_ventas(
     try:
         mensaje.send()
         logger.info(f'[reporte_diario] Reporte enviado a {admin_correo}.')
+        return True
     except Exception as exc:
         logger.error(f'[reporte_diario] Error al enviar reporte: {exc}')
+        return False
+
+
+# ── Reporte de stock completo (botón del admin de Productos) ──────────────
+
+@shared_task(name='ventas.reporte_stock')
+def reporte_stock(umbral: int = 5) -> dict:
+    """Envía al administrador el inventario de productos activos.
+
+    A diferencia de verificar_stock_bajo (que solo avisa si hay faltantes),
+    este reporte se envía SIEMPRE: lista todos los productos activos,
+    ordenados de menor a mayor stock, marcando los que están bajo el umbral.
+    """
+    from configuracion.models import ConfiguracionERP   # import local
+    from productos.models     import Producto           # import local
+
+    productos = list(
+        Producto.objects
+        .filter(activo=True)
+        .order_by('stock', 'nombre')
+        .values('pk', 'nombre', 'stock', 'categoria__nombre')
+    )
+    for p in productos:
+        p['bajo'] = p['stock'] < umbral
+    total_bajos = sum(1 for p in productos if p['bajo'])
+
+    if not settings.ADMINS:
+        return {'estado': 'error', 'razon': 'no hay ADMIN_EMAIL configurado',
+                'total': len(productos), 'total_bajos': total_bajos}
+
+    config = ConfiguracionERP.get_instance()
+    contexto = {
+        'productos':   productos,
+        'total':       len(productos),
+        'total_bajos': total_bajos,
+        'umbral':      umbral,
+        'fecha':       timezone.localtime().strftime('%d/%m/%Y %H:%M'),
+        'url_admin':   _url_absoluta('admin:productos_producto_changelist'),
+        'config':      config,
+    }
+    asunto = (
+        f'Reporte de stock — {len(productos)} productos, '
+        f'{total_bajos} con stock < {umbral}'
+    )
+    admin_correo = settings.ADMINS[0][1]
+    mensaje = EmailMultiAlternatives(
+        subject    = asunto,
+        body       = render_to_string('emails/reporte_stock.txt', contexto),
+        from_email = settings.DEFAULT_FROM_EMAIL,
+        to         = [admin_correo],
+    )
+    mensaje.attach_alternative(
+        render_to_string('emails/reporte_stock.html', contexto), 'text/html'
+    )
+    try:
+        mensaje.send()
+    except Exception as exc:
+        logger.error(f'[reporte_stock] Error al enviar reporte: {exc}')
+        return {'estado': 'error', 'razon': str(exc),
+                'total': len(productos), 'total_bajos': total_bajos}
+
+    logger.info(f'[reporte_stock] Reporte enviado a {admin_correo}.')
+    return {'estado': 'ok', 'destinatario': admin_correo,
+            'total': len(productos), 'total_bajos': total_bajos}
+
+
+# ── Recibo de un pedido (acción del admin de Pedidos) ─────────────────────
+
+def _es_correo_real(correo: str) -> bool:
+    """Descarta vacíos y los placeholder usuario@erp.local del checkout."""
+    return bool(correo) and '@' in correo and not correo.lower().endswith('.local')
+
+
+@shared_task(name='ventas.enviar_recibo_pedido')
+def enviar_recibo_pedido(pedido_id: int) -> dict:
+    """Envía al cliente el recibo de su pedido.
+
+    A diferencia de la confirmación, se puede mandar las veces que se
+    necesite (p. ej. el cliente lo perdió) y NO modifica correo_enviado.
+    """
+    from configuracion.models import ConfiguracionERP   # import local
+    from ventas.models        import Pedido             # import local
+
+    try:
+        pedido = Pedido.objects.select_related('cliente').get(pk=pedido_id)
+    except Pedido.DoesNotExist:
+        return {'estado': 'error', 'razon': 'Pedido no encontrado'}
+
+    correo_destino = pedido.cliente.correo
+    if not _es_correo_real(correo_destino):
+        return {'estado': 'error', 'pedido_id': pedido_id,
+                'razon': f'el cliente no tiene un correo real ({correo_destino})'}
+
+    config   = ConfiguracionERP.get_instance()
+    items    = _items_con_subtotal(pedido.items_snapshot)
+    subtotal = sum((i['subtotal'] for i in items), Decimal('0.00'))
+    total    = pedido.total_pagado if pedido.total_pagado is not None else subtotal
+    contexto = {
+        'pedido':   pedido,
+        'config':   config,
+        'items':    items,
+        'subtotal': subtotal.quantize(Decimal('0.01')),
+        'iva':      (total - subtotal).quantize(Decimal('0.01')),
+        'total':    total,
+    }
+    mensaje = EmailMultiAlternatives(
+        subject    = f'Recibo del pedido {pedido.numero_pedido} — {config.nombre_empresa}',
+        body       = render_to_string('emails/recibo_pedido.txt', contexto),
+        from_email = settings.DEFAULT_FROM_EMAIL,
+        to         = [correo_destino],
+    )
+    mensaje.attach_alternative(
+        render_to_string('emails/recibo_pedido.html', contexto), 'text/html'
+    )
+    try:
+        mensaje.send()
+    except Exception as exc:
+        logger.error(f'[recibo] Error al enviar recibo de {pedido.numero_pedido}: {exc}')
+        return {'estado': 'error', 'pedido_id': pedido_id, 'razon': str(exc)}
+
+    logger.info(f'[recibo] Recibo de {pedido.numero_pedido} enviado a {correo_destino}.')
+    return {'estado': 'ok', 'pedido_id': pedido_id, 'correo': correo_destino}
 
 # ── FUNCIONES AUXILIARES (W18) ──────────────────────────────────────────
 

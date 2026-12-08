@@ -1,0 +1,16 @@
+RECIBO DE COMPRA — {{ config.nombre_empresa }}{% if config.rfc %} (RFC: {{ config.rfc }}){% endif %}
+
+Pedido:  {{ pedido.numero_pedido }}
+Fecha:   {{ pedido.fecha_pedido|date:"d/m/Y H:i" }}
+Cliente: {{ pedido.cliente.nombre }}
+Estado:  {{ pedido.get_estado_display }}
+
+{% for item in items %}- {{ item.nombre }}: {{ item.cantidad }} x ${{ item.precio }} = ${{ item.subtotal|floatformat:2 }}
+{% empty %}Sin detalle de productos.
+{% endfor %}
+Subtotal: ${{ subtotal }}
+IVA:      ${{ iva }}
+TOTAL:    ${{ total }}
+
+Gracias por tu compra.
+Equipo de {{ config.nombre_empresa }}

@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Reporte de stock</title>
+    <style>
+        body { font-family: Arial, Helvetica, sans-serif; font-size: 15px; background: #F5F7FA; color: #1A1A2E; }
+        .wrapper { max-width: 600px; margin: 24px auto; background: #FFFFFF; border-radius: 12px; overflow: hidden; }
+        .header { background: #0A2342; padding: 24px 32px; border-bottom: 4px solid #B8860B; }
+        .header-title { color: #D4AF37; font-size: 20px; font-weight: bold; }
+        .header-sub   { color: rgba(255,255,255,.8); font-size: 13px; margin-top: 4px; }
+        .body { padding: 24px 32px; }
+        .resumen { background: #E8F0FB; border-left: 5px solid #0A2342; border-radius: 0 8px 8px 0; padding: 14px 18px; margin: 16px 0; }
+        .resumen.alerta { background: #FDEDEC; border-left-color: #C0392B; color: #C0392B; font-weight: bold; }
+        table { width: 100%; border-collapse: collapse; margin: 16px 0; }
+        th { background: #0A2342; color: #FFFFFF; padding: 10px 14px; font-size: 12px; text-transform: uppercase; text-align: left; }
+        td { padding: 9px 14px; border-bottom: 1px solid #E8F0FB; font-size: 14px; }
+        .num { text-align: right; }
+        .bajo td { background: #FDEDEC; }
+        .bajo .num { color: #C0392B; font-weight: bold; }
+        .footer { background: #F5F7FA; border-top: 1px solid #C8D8EC; padding: 14px 32px; font-size: 12px; color: #5A6A7E; text-align: center; }
+    </style>
+</head>
+<body>
+<div class="wrapper">
+    <div class="header">
+        <div class="header-title">📦 Reporte de stock</div>
+        <div class="header-sub">{{ config.nombre_empresa }} · {{ fecha }}</div>
+    </div>
+
+    <div class="body">
+        <div class="resumen">
+            {{ total }} producto(s) activo(s) en el catálogo.
+        </div>
+        {% if total_bajos %}
+        <div class="resumen alerta">
+            ⚠️ {{ total_bajos }} producto(s) con stock &lt; {{ umbral }} unidades (marcados en rojo).
+        </div>
+        {% else %}
+        <div class="resumen">
+            ✅ Ningún producto está por debajo de {{ umbral }} unidades.
+        </div>
+        {% endif %}
+
+        {% if productos %}
+        <table>
+            <thead>
+                <tr><th>Producto</th><th>Categoría</th><th class="num">Stock</th></tr>
+            </thead>
+            <tbody>
+                {% for p in productos %}
+                <tr{% if p.bajo %} class="bajo"{% endif %}>
+                    <td>{{ p.nombre }}</td>
+                    <td>{{ p.categoria__nombre|default:"—" }}</td>
+                    <td class="num">{{ p.stock }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% endif %}
+
+        <p style="color:#5A6A7E;font-size:13px;margin-top:8px;">
+            Panel de productos:
+            <a href="{{ url_admin }}" style="color:#0A2342;">{{ url_admin }}</a>
+        </p>
+    </div>
+
+    <div class="footer">
+        <p>Generado por ERP Django · Reporte de inventario</p>
+    </div>
+</div>
+</body>
+</html>
