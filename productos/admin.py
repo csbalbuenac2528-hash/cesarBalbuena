@@ -27,6 +27,9 @@ class ProductoAdmin(admin.ModelAdmin):
     date_hierarchy  = 'creado'
     ordering        = ['nombre']
 
+    # ── Acción de stock bajo (W18) ─────────────────────────────────────
+    actions = ['enviar_alerta_stock_bajo']
+
     # ── Botón "Reporte de stock" (lista de productos) ───────────────────
     change_list_template = 'admin/productos/producto/change_list.html'
 
@@ -59,6 +62,33 @@ class ProductoAdmin(admin.ModelAdmin):
         else:
             self.message_user(request, f'No se envió el reporte de stock: {r.get("razon")}.', messages.ERROR)
         return redirect('admin:productos_producto_changelist')
+
+    @admin.action(description='📧 Enviar alerta de stock bajo al Admin')
+    def enviar_alerta_stock_bajo(self, request, queryset):
+        """Fuerza la ejecución de la tarea para enviar la alerta de stock bajo."""
+        from django.contrib import messages
+        from ventas.tasks import verificar_stock_bajo
+
+        try:
+            resultado = verificar_stock_bajo.apply(args=[5]).get()
+            if resultado['total'] > 0:
+                self.message_user(
+                    request,
+                    f'✅ Alerta enviada. Se encontraron {resultado["total"]} productos con stock bajo.',
+                    messages.SUCCESS
+                )
+            else:
+                self.message_user(
+                    request,
+                    'No hay productos con stock bajo en este momento.',
+                    messages.INFO
+                )
+        except Exception as e:
+            self.message_user(
+                request,
+                f'❌ Error al enviar la alerta: {e}',
+                messages.ERROR
+            )
 
     @admin.display(description='Imagen')
     def imagen_preview(self, obj: Producto) -> str:
