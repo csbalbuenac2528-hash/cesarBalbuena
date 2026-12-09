@@ -37,7 +37,7 @@ INSTALLED_APPS = [
     'allauth.socialaccount',       
     'rest_framework',
     'rest_framework.authtoken',    
-    'anymail',
+    'anymail', # Se queda por si acaso, aunque usemos SMTP directo
     'django_filters',
     'whitenoise.runserver_nostatic',
     'clientes',
@@ -194,13 +194,19 @@ SITE_URL = env(
     default=env('RENDER_EXTERNAL_URL', default='http://127.0.0.1:8000')
 ).rstrip('/')
 
-
-
-# ── CORREO ELECTRÓNICO (W17) ──────────────────────────────────────────────
+# ── CORREO ELECTRÓNICO (BREVO / SMTP) ──────────────────────────────────────
 EMAIL_BACKEND = env(
     'EMAIL_BACKEND',
     default='django.core.mail.backends.console.EmailBackend'
 )
+
+# Configuración SMTP para Brevo
+EMAIL_HOST = env('EMAIL_HOST', default='smtp-relay.brevo.com')
+EMAIL_PORT = env.int('EMAIL_PORT', default=587)
+EMAIL_USE_TLS = env.bool('EMAIL_USE_TLS', default=True)
+EMAIL_HOST_USER = env('EMAIL_HOST_USER', default='')
+EMAIL_HOST_PASSWORD = env('EMAIL_HOST_PASSWORD', default='')
+
 DEFAULT_FROM_EMAIL = env(
     'DEFAULT_FROM_EMAIL',
     default='ERP Django <noreply@erp-django.com>'
@@ -209,14 +215,6 @@ EMAIL_SUBJECT_PREFIX = '[ERP Django] '
 ADMINS = [
     ('Admin ERP', env('ADMIN_EMAIL', default='admin@erp-django.com')),
 ]
-SENDGRID_API_KEY = env('SENDGRID_API_KEY', default='')
-
-# Se quitó SEND_DEFAULTS/esp_extra con ip_pool_name='transactional':
-# ese IP pool no existe en la cuenta de SendGrid y provocaba que cada
-# correo se descartara con "SMTPAPI header was invalid" (Dropped).
-ANYMAIL = {
-    'SENDGRID_API_KEY': SENDGRID_API_KEY,
-}
 
 # ── CELERY BEAT (W18) ───────────────────────────────────────────────────────
 

@@ -2,6 +2,7 @@
 """Configuración del panel admin para la app ventas."""
 from django.contrib import admin
 
+from productos.models import Producto  # <-- Agregado para la acción de stock
 from .models import DetalleVenta, Pedido, Venta
 
 
@@ -254,3 +255,44 @@ class PedidoAdmin(admin.ModelAdmin):
                 messages.SUCCESS,
             )
         return self._volver()
+
+
+# ── ACCIÓN DE STOCK BAJO (W18) ──────────────────────────────────────────
+
+@admin.register(Producto)
+class ProductoStockAdmin(admin.ModelAdmin):
+    """Admin para gestionar productos y alertas de stock."""
+    
+    list_display = ('nombre', 'stock', 'categoria', 'activo')
+    list_filter = ('activo', 'categoria')
+    search_fields = ('nombre',)
+    actions = ['enviar_alerta_stock_bajo']
+
+    @admin.action(description='📧 Enviar alerta de stock bajo al Admin')
+    def enviar_alerta_stock_bajo(self, request, queryset):
+        """Fuerza la ejecución de la tarea para enviar la alerta de stock bajo."""
+        from django.contrib import messages
+        from ventas.tasks import verificar_stock_bajo
+
+        try:
+            # Ejecutamos la tarea manualmente (umbral de 5)
+            resultado = verificar_stock_bajo.apply(args=[5]).get()
+            
+            if resultado['total'] > 0:
+                self.message_user(
+                    request, 
+                    f'✅ Alerta enviada. Se encontraron {resultado["total"]} productos con stock bajo.', 
+                    messages.SUCCESS
+                )
+            else:
+                self.message_user(
+                    request, 
+                    'No hay productos con stock bajo en este momento.', 
+                    messages.INFO
+                )
+        except Exception as e:
+            self.message_user(
+                request, 
+                f'❌ Error al enviar la alerta: {e}', 
+                messages.ERROR
+            )
