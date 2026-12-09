@@ -207,23 +207,23 @@ def pago_exitoso(request, pedido_id: int):
     """Vista de confirmación post-pago exitoso — W16."""
     pedido = get_object_or_404(Pedido, pk=pedido_id)
 
-    # ── SIEMPRE intentar descontar el stock (aunque ya esté pagado) ─────
-    # Esto previene el problema de que el webhook ya lo haya marcado como pagado
+    # ── Descontar la cantidad EXACTA de stock (W16 actualizado) ────────
     if pedido.estado == 'pendiente':
         pedido.estado = 'pagado'
         pedido.save(update_fields=['estado'])
 
-    # Descontar exactamente 1 unidad de stock de cada producto comprado
     if pedido.items_snapshot:
         for item in pedido.items_snapshot:
             producto_id = item.get('producto_id')
+            # Obtenemos la cantidad real que el cliente compró
+            cantidad_comprada = int(item.get('cantidad', 1))
             
-            if producto_id:
-                # Restamos 1 unidad (siempre que haya al menos 1 en stock)
+            if producto_id and cantidad_comprada > 0:
+                # Restamos la cantidad real del stock
                 Producto.objects.filter(
                     pk=producto_id,
-                    stock__gte=1
-                ).update(stock=F('stock') - 1)
+                    stock__gte=cantidad_comprada
+                ).update(stock=F('stock') - cantidad_comprada)
 
     # Vaciar el carrito al confirmar el pago
     _guardar_carrito(request, {})
