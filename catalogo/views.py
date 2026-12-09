@@ -207,22 +207,23 @@ def pago_exitoso(request, pedido_id: int):
     """Vista de confirmación post-pago exitoso — W16."""
     pedido = get_object_or_404(Pedido, pk=pedido_id)
 
-    # Forzar el pago para el proyecto escolar (Simula el Webhook)
+    # ── SIEMPRE intentar descontar el stock (aunque ya esté pagado) ─────
+    # Esto previene el problema de que el webhook ya lo haya marcado como pagado
     if pedido.estado == 'pendiente':
         pedido.estado = 'pagado'
         pedido.save(update_fields=['estado'])
 
-        # Descontar exactamente 1 unidad de stock de cada producto comprado
-        if pedido.items_snapshot:
-            for item in pedido.items_snapshot:
-                producto_id = item.get('producto_id')
-                
-                if producto_id:
-                    # Restamos 1 unidad (siempre que haya al menos 1 en stock)
-                    Producto.objects.filter(
-                        pk=producto_id,
-                        stock__gte=1
-                    ).update(stock=F('stock') - 1)
+    # Descontar exactamente 1 unidad de stock de cada producto comprado
+    if pedido.items_snapshot:
+        for item in pedido.items_snapshot:
+            producto_id = item.get('producto_id')
+            
+            if producto_id:
+                # Restamos 1 unidad (siempre que haya al menos 1 en stock)
+                Producto.objects.filter(
+                    pk=producto_id,
+                    stock__gte=1
+                ).update(stock=F('stock') - 1)
 
     # Vaciar el carrito al confirmar el pago
     _guardar_carrito(request, {})
@@ -233,12 +234,10 @@ def pago_exitoso(request, pedido_id: int):
     )
 
     # ── NUEVO W16: Disparar la tarea asíncrona ────────────────────────
-    # Intentar enviar el correo, pero si falla, no romper la página
     try:
         enviar_confirmacion_pedido.delay(pedido.pk)
     except Exception as e:
         logger.error(f'Error al enviar correo del pedido {pedido.pk}: {e}')
-    # ─────────────────────────────────────────────────────────────────
 
     return render(request, 'catalogo/pago_exitoso.html', {'pedido': pedido})
 
