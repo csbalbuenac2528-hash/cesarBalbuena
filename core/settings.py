@@ -225,7 +225,8 @@ except ValueError:
 CELERY_BEAT_SCHEDULE = {
     # Verificar stock bajo cada hora
     'verificar-stock-bajo-cada-hora': {
-        'task':     'ventas.tasks.verificar_stock_bajo',
+        # Debe coincidir con name= de @shared_task en ventas/tasks.py
+        'task':     'ventas.verificar_stock_bajo',
         'schedule': timedelta(hours=1),
         'args':     (5,),
         'options':  {'queue': 'erp_django'},
@@ -233,7 +234,7 @@ CELERY_BEAT_SCHEDULE = {
 
     # Reporte de ventas diario (default 8:00 AM hora México)
     'reporte-ventas-diario-8am': {
-        'task':     'ventas.tasks.reporte_ventas_diario',
+        'task':     'ventas.reporte_ventas_diario',
         'schedule': crontab(hour=_rep_h, minute=_rep_m),
         'options':  {'queue': 'erp_django'},
     },

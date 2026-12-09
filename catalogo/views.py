@@ -16,6 +16,7 @@ from productos.models import Producto
 from ventas.models import DetalleVenta, Pedido
 
 from .filters import ProductoFilter
+from .webhook_views import _descontar_stock
 from .checkout_utils import (
     armar_items,
     calcular_totales,
@@ -207,23 +208,14 @@ def pago_exitoso(request, pedido_id: int):
     """Vista de confirmación post-pago exitoso — W16."""
     pedido = get_object_or_404(Pedido, pk=pedido_id)
 
-    # ── Descontar la cantidad EXACTA de stock (W16 actualizado) ────────
+    # ── Marcar pagado y descontar la cantidad EXACTA de stock ──────────
+    # Solo en la transición pendiente → pagado: así el stock se descuenta
+    # UNA vez aunque se recargue esta página o llegue también el webhook
+    # de Stripe (el webhook usa la misma función y la misma condición).
     if pedido.estado == 'pendiente':
         pedido.estado = 'pagado'
         pedido.save(update_fields=['estado'])
-
-    if pedido.items_snapshot:
-        for item in pedido.items_snapshot:
-            producto_id = item.get('producto_id')
-            # Obtenemos la cantidad real que el cliente compró
-            cantidad_comprada = int(item.get('cantidad', 1))
-            
-            if producto_id and cantidad_comprada > 0:
-                # Restamos la cantidad real del stock
-                Producto.objects.filter(
-                    pk=producto_id,
-                    stock__gte=cantidad_comprada
-                ).update(stock=F('stock') - cantidad_comprada)
+        _descontar_stock(pedido)
 
     # Vaciar el carrito al confirmar el pago
     _guardar_carrito(request, {})

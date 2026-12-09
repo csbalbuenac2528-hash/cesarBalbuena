@@ -71,11 +71,19 @@ class ProductoAdmin(admin.ModelAdmin):
 
         try:
             resultado = verificar_stock_bajo.apply(args=[5]).get()
-            if resultado['total'] > 0:
+            if resultado['total'] > 0 and resultado.get('correo_enviado'):
                 self.message_user(
                     request,
-                    f'✅ Alerta enviada. Se encontraron {resultado["total"]} productos con stock bajo.',
+                    f'✅ Alerta enviada a {resultado["destinatario"]}. Se encontraron '
+                    f'{resultado["total"]} productos con stock bajo.',
                     messages.SUCCESS
+                )
+            elif resultado['total'] > 0:
+                self.message_user(
+                    request,
+                    f'❌ Hay {resultado["total"]} productos con stock bajo, pero el correo NO salió '
+                    f'(revisa ADMIN_EMAIL, la API key y el remitente; el detalle está en el log).',
+                    messages.ERROR
                 )
             else:
                 self.message_user(

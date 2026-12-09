@@ -187,13 +187,16 @@ def verificar_stock_bajo(self, umbral: int = 5) -> dict:
     )
 
     # Enviar alerta por correo si hay administradores configurados
+    correo_enviado = False
     if settings.ADMINS:
-        _enviar_alerta_stock(productos_bajos, umbral)
+        correo_enviado = _enviar_alerta_stock(productos_bajos, umbral)
 
     return {
         'umbral':          umbral,
         'total':           len(productos_bajos),
         'productos_bajos': productos_bajos,
+        'correo_enviado':  correo_enviado,
+        'destinatario':    settings.ADMINS[0][1] if settings.ADMINS else None,
     }
 
 
